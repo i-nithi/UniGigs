@@ -499,8 +499,21 @@
         activeConvoId: 'convo_1',
         activeMyGigsTab: 'posted',
         activeProfileTab: 'overview',
-        savedGigIds: []
+        savedGigIds: [],
+        postRequirements: [],
+        chatSearchQuery: ''
     };
+
+    function normalizeGigStatus(status) {
+        const s = String(status || '').toLowerCase();
+        if (s === 'open' || s === 'applications_open' || s === 'available') return 'available';
+        if (s === 'worker_selected' || s === 'accepted') return 'accepted';
+        if (s === 'work_submitted' || s === 'submitted') return 'submitted';
+        if (s === 'in_progress') return 'in_progress';
+        if (s === 'completed') return 'completed';
+        if (s === 'cancelled') return 'cancelled';
+        return s;
+    }
 
     // 3. PERSISTENCE LAYER
     function loadState() {
@@ -597,16 +610,43 @@
         }
     }
 
+    // 3.5 MOBILE SIDEBAR TOGGLE ENGINE
+    function toggleMobileSidebar(forceState) {
+        const sidebar = document.getElementById('app-sidebar');
+        const overlay = document.getElementById('sidebar-overlay');
+        const toggleBtn = document.getElementById('sidebar-toggle-btn');
+        if (!sidebar) return;
+
+        const isOpen = typeof forceState === 'boolean' ? forceState : !sidebar.classList.contains('open');
+        if (isOpen) {
+            sidebar.classList.add('open');
+            if (overlay) overlay.classList.remove('hidden');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        } else {
+            sidebar.classList.remove('open');
+            if (overlay) overlay.classList.add('hidden');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+        }
+    }
+    window.toggleMobileSidebar = toggleMobileSidebar;
+
     // 4. ROUTER & VIEW SWITCHER
     function switchView(targetViewId) {
+        if (targetViewId !== 'auth' && !state.currentUser) {
+            targetViewId = 'auth';
+        }
         state.currentView = targetViewId;
+
+        // Toggle auth-mode layout (hides sidebar/search/bottom nav on auth screen)
+        document.body.classList.toggle('auth-mode', targetViewId === 'auth' || !state.currentUser);
 
         // Hide all views
         document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
 
         // If target is auth, check or show auth
         if (targetViewId === 'auth') {
-            document.getElementById('auth-view').classList.remove('hidden');
+            document.getElementById('auth-view')?.classList.remove('hidden');
+            updateHeaderUI();
             return;
         }
 
@@ -614,7 +654,7 @@
         if (targetEl) {
             targetEl.classList.remove('hidden');
         } else {
-            document.getElementById('dashboard-view').classList.remove('hidden');
+            document.getElementById('dashboard-view')?.classList.remove('hidden');
         }
 
         // Update active nav links
@@ -628,7 +668,9 @@
 
         // Trigger view specific renders
         renderApp();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     }
 
     // 5. RENDER APP ENGINE
@@ -669,53 +711,63 @@
         const authButtons = document.getElementById('auth-buttons');
 
         if (state.currentUser) {
-            userControls.classList.remove('hidden');
-            authButtons.classList.add('hidden');
+            if (userControls) userControls.classList.remove('hidden');
+            if (authButtons) authButtons.classList.add('hidden');
+            document.querySelectorAll('.logged-in-only').forEach(el => el.classList.remove('hidden'));
+            document.querySelectorAll('.logged-out-only').forEach(el => el.classList.add('hidden'));
 
-            document.getElementById('header-wallet-amount').textContent = `₹${state.currentUser.walletBalance}`;
+            const walletEl = document.getElementById('header-wallet-amount');
+            if (walletEl) walletEl.textContent = `₹${state.currentUser.walletBalance}`;
+
             const headerAvatar = document.getElementById('header-user-avatar');
             if (headerAvatar) {
                 headerAvatar.textContent = getInitials(state.currentUser.name);
             }
-            document.getElementById('dropdown-user-name').textContent = state.currentUser.name;
-            document.getElementById('dropdown-user-email').textContent = state.currentUser.email;
+            const nameEl = document.getElementById('dropdown-user-name');
+            if (nameEl) nameEl.textContent = state.currentUser.name;
+            const emailEl = document.getElementById('dropdown-user-email');
+            if (emailEl) emailEl.textContent = state.currentUser.email;
 
             // Notification dot badge
             const unreadNotifs = state.notifications.filter(n => n.userId === state.currentUser.id && !n.isRead).length;
             const notifDot = document.getElementById('header-notif-badge');
-            if (unreadNotifs > 0) {
-                notifDot.classList.remove('hidden');
-            } else {
-                notifDot.classList.add('hidden');
+            if (notifDot) {
+                if (unreadNotifs > 0) notifDot.classList.remove('hidden');
+                else notifDot.classList.add('hidden');
             }
 
             // Message unread badge
             const unreadMsgs = state.messages.filter(m => m.receiverId === state.currentUser.id && !m.isRead).length;
             const msgDot = document.getElementById('header-msg-badge');
-            if (unreadMsgs > 0) {
-                msgDot.classList.remove('hidden');
-            } else {
-                msgDot.classList.add('hidden');
+            if (msgDot) {
+                if (unreadMsgs > 0) msgDot.classList.remove('hidden');
+                else msgDot.classList.add('hidden');
             }
         } else {
-            userControls.classList.add('hidden');
-            authButtons.classList.remove('hidden');
+            if (userControls) userControls.classList.add('hidden');
+            if (authButtons) authButtons.classList.remove('hidden');
+            document.querySelectorAll('.logged-in-only').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.logged-out-only').forEach(el => el.classList.remove('hidden'));
         }
     }
 
     function updateSidebarBadges() {
         const availGigs = state.gigs.filter(g => g.status === 'available').length;
-        document.getElementById('marketplace-total-badge').textContent = availGigs;
+        const marketBadge = document.getElementById('marketplace-total-badge');
+        if (marketBadge) marketBadge.textContent = availGigs;
 
         if (state.currentUser) {
             const myCount = state.gigs.filter(g => g.postedBy === state.currentUser.id || g.assignedWorker === state.currentUser.id).length;
-            document.getElementById('mygigs-count-badge').textContent = myCount;
+            const myBadge = document.getElementById('mygigs-count-badge');
+            if (myBadge) myBadge.textContent = myCount;
 
             const unreadMsgs = state.messages.filter(m => m.receiverId === state.currentUser.id && !m.isRead).length;
-            document.getElementById('messages-count-badge').textContent = unreadMsgs;
+            const msgBadge = document.getElementById('messages-count-badge');
+            if (msgBadge) msgBadge.textContent = unreadMsgs;
 
             const unreadNotifs = state.notifications.filter(n => n.userId === state.currentUser.id && !n.isRead).length;
-            document.getElementById('notif-count-badge').textContent = unreadNotifs;
+            const notifBadge = document.getElementById('notif-count-badge');
+            if (notifBadge) notifBadge.textContent = unreadNotifs;
         }
     }
 
@@ -813,14 +865,19 @@
         const greetingElem = document.getElementById('dash-greeting-text');
         if (greetingElem) greetingElem.textContent = `${greetingTime}, ${firstName} 👋`;
 
+        const dateEl = document.getElementById('dash-current-date');
+        if (dateEl) {
+            dateEl.textContent = new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+        }
+
         // Calculate potential earnings from available gigs
-        const availableGigs = state.gigs.filter(g => g.status === 'available' && g.postedBy !== user.id);
+        const availableGigs = state.gigs.filter(g => normalizeGigStatus(g.status) === 'available' && g.postedBy !== user.id);
         const potentialEarnings = availableGigs.reduce((sum, g) => sum + g.reward, 0);
         const potentialElem = document.getElementById('dash-potential-earnings');
         if (potentialElem) potentialElem.textContent = `₹${potentialEarnings.toLocaleString()}`;
 
         const totalEarningsEl = document.getElementById('dash-total-earnings');
-        if (totalEarningsEl) totalEarningsEl.textContent = `₹${user.totalEarned}`;
+        if (totalEarningsEl) totalEarningsEl.textContent = `₹${Number(user.totalEarned || 0).toLocaleString()}`;
 
         const cardWalletBalEl = document.getElementById('dash-card-wallet-bal');
         if (cardWalletBalEl) cardWalletBalEl.textContent = `₹${user.walletBalance}`;
@@ -834,7 +891,7 @@
         // Active gigs where current user is poster or worker
         const activeGigs = state.gigs.filter(g =>
             (g.postedBy === user.id || g.assignedWorker === user.id) &&
-            ['accepted', 'in_progress', 'submitted'].includes(g.status)
+            ['accepted', 'in_progress', 'submitted'].includes(normalizeGigStatus(g.status))
         );
 
         const activeGigsCountEl = document.getElementById('dash-active-gigs-count');
@@ -842,6 +899,48 @@
 
         const activeCountTextEl = document.getElementById('dash-active-count-text');
         if (activeCountTextEl) activeCountTextEl.textContent = `${activeGigs.length} active gig${activeGigs.length === 1 ? '' : 's'}`;
+
+        // Sync right-column profile summary & activity widgets
+        const trustScore = user.trustScore || calculateTrustScore(user);
+        const dashAvatar = document.getElementById('dash-profile-avatar');
+        if (dashAvatar && user.avatar) dashAvatar.src = user.avatar;
+        const dashName = document.getElementById('dash-profile-name');
+        if (dashName) {
+            dashName.innerHTML = `${escapeHTML(user.name)} ${user.isVerified ? '<i class="ri-checkbox-circle-fill text-success"></i>' : ''}`;
+        }
+        const dashDept = document.getElementById('dash-profile-dept');
+        if (dashDept) dashDept.textContent = `${user.dept || 'SASTRA Student'} • ${user.year || 'Undergrad'}`;
+        const dashTrust = document.getElementById('dash-profile-trust');
+        if (dashTrust) dashTrust.textContent = `${trustScore}/100`;
+        const dashTrustBar = document.getElementById('dash-profile-trust-bar');
+        if (dashTrustBar) dashTrustBar.style.width = `${trustScore}%`;
+        const dashRating = document.getElementById('dash-profile-rating');
+        if (dashRating) dashRating.innerHTML = `⭐ <strong>${user.rating || 4.9}</strong> (${user.reviewCount || 0} reviews)`;
+
+        const myAppsCount = state.applications.filter(a => a.applicantId === user.id && a.status !== 'withdrawn').length;
+        const sideActiveEl = document.getElementById('side-active-count');
+        if (sideActiveEl) sideActiveEl.textContent = activeGigs.length;
+        const sideAppsEl = document.getElementById('side-apps-count');
+        if (sideAppsEl) sideAppsEl.textContent = myAppsCount;
+        const sideCompletedEl = document.getElementById('side-completed-count');
+        if (sideCompletedEl) sideCompletedEl.textContent = user.completedGigsCount || 0;
+        const sideEarnedEl = document.getElementById('side-total-earned');
+        if (sideEarnedEl) sideEarnedEl.textContent = `₹${Number(user.totalEarned || 0).toLocaleString()}`;
+
+        const completedNum = user.completedGigsCount || 0;
+        const nextTarget = Math.max(20, Math.ceil((completedNum + 1) / 10) * 10);
+        const remainingGigs = Math.max(0, nextTarget - completedNum);
+        const milestonePct = Math.min(100, Math.round((completedNum / nextTarget) * 100));
+        const mText = document.getElementById('side-milestone-text');
+        if (mText) {
+            mText.textContent = remainingGigs === 0
+                ? 'Milestone unlocked! ⭐ Super Contributor'
+                : `Complete ${remainingGigs} more gig${remainingGigs === 1 ? '' : 's'} to reach ⭐ Super Contributor`;
+        }
+        const mFill = document.getElementById('side-milestone-fill');
+        if (mFill) mFill.style.width = `${milestonePct}%`;
+        const mProg = document.getElementById('side-milestone-progress');
+        if (mProg) mProg.textContent = `${completedNum} / ${nextTarget}`;
 
         const activeContainer = document.getElementById('dash-active-gigs-container');
         if (activeContainer) {
@@ -1021,11 +1120,54 @@
     }
 
     // 7. MARKETPLACE RENDER
-    async function renderMarketplace() {
-        let filtered = state.gigs;
+    function updateActiveFiltersSummary() {
+        const badgeEl = document.getElementById('active-filter-badge');
+        const summaryRow = document.getElementById('active-filters-summary');
+        const tagsList = document.getElementById('active-filter-tags-list');
 
-        // If Backend API is available, fetch real Gigs from PostgreSQL
-        if (window.GigAPI) {
+        const activeTags = [];
+        if (state.selectedCategory && state.selectedCategory !== 'all') {
+            activeTags.push(`Category: ${state.selectedCategory}`);
+        }
+        if (state.searchQuery && state.searchQuery.trim() !== '') {
+            activeTags.push(`Search: "${state.searchQuery.trim()}"`);
+        }
+        if (state.locationFilter && state.locationFilter !== 'all') {
+            activeTags.push(`Location: ${state.locationFilter}`);
+        }
+        if (state.rewardRangeMax < 2000) {
+            activeTags.push(`Max Reward: ₹${state.rewardRangeMax}`);
+        }
+        if (state.statusFilter && state.statusFilter !== 'available') {
+            activeTags.push('Status: All Gigs');
+        }
+
+        if (badgeEl) {
+            if (activeTags.length > 0) {
+                badgeEl.textContent = activeTags.length;
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+        }
+
+        if (summaryRow && tagsList) {
+            if (activeTags.length > 0) {
+                tagsList.innerHTML = activeTags.map(t => `<span class="active-filter-pill">${escapeHTML(t)}</span>`).join('');
+                summaryRow.classList.remove('hidden');
+            } else {
+                tagsList.innerHTML = '';
+                summaryRow.classList.add('hidden');
+            }
+        }
+    }
+
+    async function renderMarketplace() {
+        let filtered = [...state.gigs];
+        let usedBackend = false;
+
+        // If authenticated with Backend API, fetch real Gigs from DB
+        if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
             try {
                 let apiSort = 'newest';
                 if (state.sortBy === 'reward-high') apiSort = 'highest_pay';
@@ -1043,7 +1185,8 @@
                     limit: 50
                 });
 
-                if (response && response.items) {
+                if (response && Array.isArray(response.items) && response.items.length > 0) {
+                    usedBackend = true;
                     filtered = response.items.map(g => ({
                         id: g.id,
                         title: g.title,
@@ -1054,7 +1197,7 @@
                         estimatedDuration: g.estimated_duration || '2 hours',
                         deadline: g.deadline,
                         requiredSkills: g.required_skills || [],
-                        status: String(g.status).toLowerCase(),
+                        status: normalizeGigStatus(g.status),
                         postedBy: g.poster ? g.poster.id : null,
                         posterName: g.poster ? g.poster.name : 'Campus Student',
                         posterRating: g.poster ? g.poster.average_rating : 5.0,
@@ -1066,7 +1209,9 @@
             } catch (err) {
                 console.log('Backend Gigs fetch fallback to local state:', err.message);
             }
-        } else {
+        }
+
+        if (!usedBackend) {
             // Category Filter
             if (state.selectedCategory !== 'all') {
                 filtered = filtered.filter(g => g.category.toLowerCase() === state.selectedCategory.toLowerCase());
@@ -1078,7 +1223,8 @@
                 filtered = filtered.filter(g =>
                     g.title.toLowerCase().includes(q) ||
                     g.description.toLowerCase().includes(q) ||
-                    g.location.toLowerCase().includes(q)
+                    g.location.toLowerCase().includes(q) ||
+                    g.category.toLowerCase().includes(q)
                 );
             }
 
@@ -1092,7 +1238,9 @@
 
             // Status Filter
             if (state.statusFilter === 'available') {
-                filtered = filtered.filter(g => g.status === 'available');
+                filtered = filtered.filter(g => normalizeGigStatus(g.status) === 'available');
+            } else {
+                filtered = filtered.filter(g => normalizeGigStatus(g.status) !== 'cancelled');
             }
 
             // Sorting
@@ -1112,6 +1260,8 @@
                 filtered.sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
             }
         }
+
+        updateActiveFiltersSummary();
 
         const grid = document.getElementById('marketplace-gigs-grid');
         const emptyState = document.getElementById('marketplace-empty-state');
@@ -1175,7 +1325,7 @@
     async function openGigDetailsModal(gigId) {
         let gig = state.gigs.find(g => String(g.id) === String(gigId));
 
-        if (window.GigAPI) {
+        if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
             try {
                 const apiGig = await window.GigAPI.getGigDetails(gigId);
                 if (apiGig) {
@@ -1189,8 +1339,10 @@
                         estimatedDuration: apiGig.estimated_duration || '2 hours',
                         deadline: apiGig.deadline,
                         requiredSkills: apiGig.required_skills || [],
-                        status: String(apiGig.status).toLowerCase(),
+                        status: normalizeGigStatus(apiGig.status),
                         postedBy: apiGig.poster ? apiGig.poster.id : null,
+                        assignedWorker: apiGig.selected_worker_id || null,
+                        submissionDetails: apiGig.submission_note ? { notes: apiGig.submission_note, link: apiGig.submission_link } : null,
                         posterName: apiGig.poster ? apiGig.poster.name : 'Campus Student',
                         posterRating: apiGig.poster ? apiGig.poster.average_rating : 5.0,
                         posterTrustScore: apiGig.poster ? apiGig.poster.trust_score : 85,
@@ -1205,24 +1357,25 @@
 
         if (!gig) return;
 
-        const poster = (state.users.find(u => String(u.id) === String(gig.postedBy))) || { name: gig.posterName || 'Campus Student', rating: gig.posterRating || 4.9, id: gig.postedBy };
+        const defaultAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80';
+        const poster = (state.users.find(u => String(u.id) === String(gig.postedBy))) || { name: gig.posterName || 'Campus Student', rating: gig.posterRating || 4.9, id: gig.postedBy, avatar: defaultAvatar, dept: 'SASTRA Student' };
         const worker = gig.assignedWorker ? state.users.find(u => String(u.id) === String(gig.assignedWorker)) : null;
         const isPoster = state.currentUser && String(gig.postedBy) === String(state.currentUser.id);
         const isWorker = state.currentUser && String(gig.assignedWorker) === String(state.currentUser.id);
 
-        const myApp = state.currentUser ? state.applications.find(a => a.gigId === gig.id && a.applicantId === state.currentUser.id && a.status !== 'withdrawn') : null;
+        const myApp = state.currentUser ? state.applications.find(a => String(a.gigId) === String(gig.id) && String(a.applicantId) === String(state.currentUser.id) && a.status !== 'withdrawn') : null;
 
         const modalBody = document.getElementById('gig-modal-body');
 
+        const normStatus = normalizeGigStatus(gig.status);
         // Render Stepper HTML
-        const stepperHTML = createStepperHTML(gig.status);
+        const stepperHTML = createStepperHTML(normStatus);
 
         // Action buttons based on lifecycle & user role
         let actionButtonsHTML = '';
-        const normStatus = String(gig.status).toLowerCase();
 
         if (state.currentUser) {
-            if (normStatus === 'open' || normStatus === 'available' || normStatus === 'applications_open') {
+            if (normStatus === 'available') {
                 if (isPoster) {
                     actionButtonsHTML = `
                         <button class="btn btn-danger btn-cancel-gig" data-gig-id="${gig.id}"><i class="ri-delete-bin-line"></i> Cancel Gig</button>
@@ -1235,21 +1388,23 @@
                         `;
                     } else if (myApp.status === 'pending') {
                         actionButtonsHTML = `
-                            <div class="alert alert-info py-2 px-3 font-weight-bold mb-0 me-2" style="background-color:var(--primary-light); color:var(--primary); border-radius:8px; display:inline-flex; align-items:center; gap:6px;">
+                            <div class="alert alert-info py-2 px-3 font-weight-bold mb-0 me-2" style="display:inline-flex; align-items:center; gap:6px;">
                                 <i class="ri-checkbox-circle-line" style="font-size:1.1rem"></i> Application Submitted
                             </div>
                             <button class="btn btn-outline-danger btn-withdraw-app" data-app-id="${myApp.id}" data-gig-id="${gig.id}"><i class="ri-close-circle-line"></i> Withdraw Application</button>
                         `;
                     }
                 }
-            } else if (normStatus === 'worker_selected') {
+            } else if (normStatus === 'accepted') {
                 if (isWorker) {
                     actionButtonsHTML = `
                         <button class="btn btn-primary btn-lg btn-trigger-start-work" data-gig-id="${gig.id}"><i class="ri-play-circle-fill"></i> Start Work</button>
+                        <button class="btn btn-outline btn-open-chat" data-user-id="${poster.id}" data-gig-id="${gig.id}"><i class="ri-chat-3-line"></i> Chat</button>
                     `;
                 } else if (isPoster) {
                     actionButtonsHTML = `
-                        <button class="btn btn-warning btn-lg btn-trigger-lock-payment mb-2" data-gig-id="${gig.id}"><i class="ri-lock-line"></i> Lock ₹${gig.reward} in Simulated Escrow</button>
+                        ${window.getAuthToken && window.getAuthToken() ? `<button class="btn btn-warning btn-lg btn-trigger-lock-payment" data-gig-id="${gig.id}"><i class="ri-lock-line"></i> Lock ₹${gig.reward} in Escrow</button>` : ''}
+                        <button class="btn btn-outline btn-open-chat" data-user-id="${gig.assignedWorker}" data-gig-id="${gig.id}"><i class="ri-chat-3-line"></i> Chat Worker</button>
                         <button class="btn btn-danger btn-cancel-gig" data-gig-id="${gig.id}"><i class="ri-close-circle-line"></i> Cancel Gig</button>
                     `;
                 }
@@ -1257,20 +1412,22 @@
                 if (isWorker) {
                     actionButtonsHTML = `
                         <button class="btn btn-success btn-lg btn-trigger-submit-work" data-gig-id="${gig.id}"><i class="ri-checkbox-circle-line"></i> Submit Completed Work</button>
+                        <button class="btn btn-outline btn-open-chat" data-user-id="${poster.id}" data-gig-id="${gig.id}"><i class="ri-chat-3-line"></i> Chat Requester</button>
                     `;
                 } else if (isPoster) {
                     actionButtonsHTML = `
-                        <div class="alert alert-info py-2 px-3 font-weight-bold" style="border-radius:8px;">Work in Progress by Selected Student</div>
+                        <div class="alert alert-info py-2 px-3 font-weight-bold mb-0">Work in Progress by Selected Student</div>
+                        <button class="btn btn-outline btn-open-chat" data-user-id="${gig.assignedWorker}" data-gig-id="${gig.id}"><i class="ri-chat-3-line"></i> Message Worker</button>
                     `;
                 }
-            } else if (normStatus === 'work_submitted') {
+            } else if (normStatus === 'submitted') {
                 if (isPoster) {
                     actionButtonsHTML = `
-                        <button class="btn btn-success btn-lg btn-trigger-confirm-complete" data-gig-id="${gig.id}"><i class="ri-shield-check-line"></i> Confirm Completion & Release Payout</button>
+                        <button class="btn btn-success btn-lg btn-trigger-rate-worker" data-gig-id="${gig.id}"><i class="ri-shield-check-line"></i> Confirm Completion & Release Payout</button>
                     `;
                 } else if (isWorker) {
                     actionButtonsHTML = `
-                        <div class="alert alert-info py-2 px-3 font-weight-bold" style="background-color:var(--primary-light); color:var(--primary); border-radius:8px">
+                        <div class="alert alert-info py-2 px-3 font-weight-bold mb-0">
                             <i class="ri-time-line"></i> Work Submitted! Awaiting Requester Approval.
                         </div>
                     `;
@@ -1288,8 +1445,8 @@
 
         // Applications section HTML for posters
         let applicationsSectionHTML = '';
-        if (isPoster && gig.status === 'available') {
-            const gigApps = state.applications.filter(a => a.gigId === gig.id && a.status !== 'withdrawn');
+        if (isPoster && normStatus === 'available') {
+            const gigApps = state.applications.filter(a => String(a.gigId) === String(gig.id) && a.status !== 'withdrawn');
             applicationsSectionHTML = `
                 <div class="applications-section mt-4 p-3" style="background:var(--bg-input); border-radius:12px; border:1px solid var(--border-color)">
                     <div class="d-flex align-items-center justify-content-between mb-3">
@@ -1324,7 +1481,7 @@
                                             <span class="badge badge-trust"><i class="ri-shield-check-fill"></i> ${trustScore} Trust Score</span>
                                         </div>
 
-                                        <div class="app-message-box p-2.5 my-2" style="background:rgba(99,102,241,0.06); border-left:3px solid var(--primary); border-radius:6px; font-size:0.86rem; color:var(--text-primary)">
+                                        <div class="app-message-box p-2.5 my-2" style="background:var(--primary-light); border-left:3px solid var(--primary); border-radius:6px; font-size:0.86rem; color:var(--text-primary)">
                                             <strong>Message:</strong> "${escapeHTML(app.message)}"
                                         </div>
 
@@ -1426,22 +1583,23 @@
             </div>
         `;
 
-        document.getElementById('gig-details-modal').classList.remove('hidden');
+        document.getElementById('gig-details-modal')?.classList.remove('hidden');
         bindModalEvents();
     }
 
     function createStepperHTML(status) {
         const steps = [
             { key: 'available', label: 'Available' },
-            { key: 'accepted', label: 'Accepted' },
+            { key: 'accepted', label: 'In Progress' },
             { key: 'submitted', label: 'Submitted' },
             { key: 'completed', label: 'Completed' }
         ];
 
+        const norm = normalizeGigStatus(status);
         let currentIndex = 0;
-        if (status === 'accepted' || status === 'in_progress') currentIndex = 1;
-        if (status === 'submitted') currentIndex = 2;
-        if (status === 'completed') currentIndex = 3;
+        if (norm === 'accepted' || norm === 'in_progress') currentIndex = 1;
+        if (norm === 'submitted') currentIndex = 2;
+        if (norm === 'completed') currentIndex = 3;
 
         return `
             <div class="gig-status-stepper">
@@ -1459,14 +1617,36 @@
     }
 
     // 9. POST A GIG FORM HANDLER
+    function renderPostRequirementsTags() {
+        const holder = document.getElementById('post-requirements-tags-holder');
+        if (!holder) return;
+        holder.innerHTML = state.postRequirements.map((tag, idx) => `
+            <span class="req-tag-pill">
+                ${escapeHTML(tag)}
+                <button type="button" class="remove-req-tag" data-index="${idx}" aria-label="Remove requirement"><i class="ri-close-line"></i></button>
+            </span>
+        `).join('');
+    }
+
     function renderPostGigForm() {
-        // Set minimum datetime picker to now
         const deadlineInput = document.getElementById('gig-post-deadline');
         if (deadlineInput) {
             const now = new Date();
-            now.setHours(now.getHours() + 2);
-            deadlineInput.value = now.toISOString().slice(0, 16);
+            const pad = n => String(n).padStart(2, '0');
+            const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            deadlineInput.min = toLocalInput(now);
+            if (!deadlineInput.value) {
+                const def = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+                deadlineInput.value = toLocalInput(def);
+            }
         }
+        const rewardInput = document.getElementById('gig-post-reward');
+        const escrowEl = document.getElementById('post-gig-escrow-amount');
+        if (escrowEl) {
+            const val = parseInt(rewardInput?.value || '350', 10);
+            escrowEl.textContent = `₹${isNaN(val) ? 350 : val}`;
+        }
+        renderPostRequirementsTags();
     }
 
     async function handlePostGigSubmit(e) {
@@ -1477,12 +1657,12 @@
             return;
         }
 
-        const title = document.getElementById('gig-post-title').value.trim();
-        const category = document.getElementById('gig-post-category').value;
-        const location = document.getElementById('gig-post-location').value;
-        const description = document.getElementById('gig-post-desc').value.trim();
-        const reward = parseInt(document.getElementById('gig-post-reward').value, 10);
-        const deadline = document.getElementById('gig-post-deadline').value;
+        const title = document.getElementById('gig-post-title')?.value.trim() || '';
+        const category = document.getElementById('gig-post-category')?.value || 'Errands';
+        const location = document.getElementById('gig-post-location')?.value || 'Tech Park & Computer Labs';
+        const description = document.getElementById('gig-post-desc')?.value.trim() || '';
+        const reward = parseInt(document.getElementById('gig-post-reward')?.value || '0', 10);
+        const deadline = document.getElementById('gig-post-deadline')?.value || '';
 
         let attachmentUrl = null;
         if (selectedPostFile && window.UploadAPI) {
@@ -1552,12 +1732,16 @@
             assignedWorker: null,
             status: 'available',
             submissionDetails: null,
-            requirements: ['Campus verified student'],
+            requirements: state.postRequirements.length > 0 ? [...state.postRequirements] : ['Campus verified student'],
+            requiredSkills: state.postRequirements.length > 0 ? [...state.postRequirements] : ['Campus Task'],
+            estimatedDuration: '1 hour',
             createdAt: new Date().toISOString(),
             savedBy: []
         };
 
         state.gigs.unshift(newGig);
+        state.postRequirements = [];
+        renderPostRequirementsTags();
 
         // Record Transaction
         state.transactions.unshift({
@@ -1597,10 +1781,14 @@
         const completed = state.gigs.filter(g => (g.postedBy === user.id || g.assignedWorker === user.id) && g.status === 'completed');
         const saved = state.gigs.filter(g => state.savedGigIds.includes(g.id));
 
-        document.getElementById('count-posted').textContent = posted.length;
-        document.getElementById('count-accepted').textContent = accepted.length;
-        document.getElementById('count-completed').textContent = completed.length;
-        document.getElementById('count-saved').textContent = saved.length;
+        const postedEl = document.getElementById('count-posted');
+        if (postedEl) postedEl.textContent = posted.length;
+        const acceptedEl = document.getElementById('count-accepted');
+        if (acceptedEl) acceptedEl.textContent = accepted.length;
+        const completedEl = document.getElementById('count-completed');
+        if (completedEl) completedEl.textContent = completed.length;
+        const savedEl = document.getElementById('count-saved');
+        if (savedEl) savedEl.textContent = saved.length;
 
         let activeList = [];
         if (state.activeMyGigsTab === 'posted') activeList = posted;
@@ -1613,62 +1801,129 @@
 
         if (activeList.length === 0) {
             container.innerHTML = '';
+            container.classList.add('hidden');
             emptyBox.classList.remove('hidden');
         } else {
             emptyBox.classList.add('hidden');
+            container.classList.remove('hidden');
             container.innerHTML = activeList.map(g => createFullGigCardHTML(g)).join('');
             bindCardEvents();
         }
     }
 
     // 11. MESSAGES & CHAT RENDER
+    function openOrCreateConversation(partnerId, gigId) {
+        if (!state.currentUser || !partnerId) return;
+        const existing = state.messages.find(m =>
+            ((String(m.senderId) === String(state.currentUser.id) && String(m.receiverId) === String(partnerId)) ||
+             (String(m.receiverId) === String(state.currentUser.id) && String(m.senderId) === String(partnerId))) &&
+            (!gigId || String(m.gigId) === String(gigId))
+        );
+        if (existing) {
+            state.activeConvoId = existing.convoId;
+        } else {
+            const newConvoId = `convo_${Date.now()}`;
+            const gig = state.gigs.find(g => String(g.id) === String(gigId));
+            state.messages.push({
+                id: 'msg_' + Date.now(),
+                convoId: newConvoId,
+                gigId: gigId || null,
+                senderId: state.currentUser.id,
+                receiverId: partnerId,
+                text: gig ? `Hi! I have a question about "${gig.title}".` : 'Hi! Let us coordinate on campus.',
+                timestamp: new Date().toISOString(),
+                isRead: true
+            });
+            state.activeConvoId = newConvoId;
+            saveState();
+        }
+        switchView('messages');
+    }
+
     function renderMessages() {
         if (!state.currentUser) return;
 
         const user = state.currentUser;
 
-        // Find all conversations involving current user
+        // Find all conversations involving current user (keeping latest message preview)
         const convosMap = {};
         state.messages.forEach(m => {
-            if (m.senderId === user.id || m.receiverId === user.id) {
-                const partnerId = m.senderId === user.id ? m.receiverId : m.senderId;
-                if (!convosMap[m.convoId]) {
-                    convosMap[m.convoId] = {
-                        convoId: m.convoId,
-                        partnerId: partnerId,
-                        gigId: m.gigId,
-                        lastMsg: m.text,
-                        timestamp: m.timestamp,
-                        isRead: m.isRead || m.senderId === user.id
-                    };
-                }
+            if (String(m.senderId) === String(user.id) || String(m.receiverId) === String(user.id)) {
+                const partnerId = String(m.senderId) === String(user.id) ? m.receiverId : m.senderId;
+                convosMap[m.convoId] = {
+                    convoId: m.convoId,
+                    partnerId: partnerId,
+                    gigId: m.gigId,
+                    lastMsg: m.text,
+                    timestamp: m.timestamp,
+                    isRead: m.isRead || String(m.senderId) === String(user.id)
+                };
             }
         });
 
-        const convosList = Object.values(convosMap);
+        let convosList = Object.values(convosMap);
+        if (state.chatSearchQuery && state.chatSearchQuery.trim() !== '') {
+            const q = state.chatSearchQuery.toLowerCase();
+            convosList = convosList.filter(c => {
+                const partner = state.users.find(u => String(u.id) === String(c.partnerId));
+                const gig = state.gigs.find(g => String(g.id) === String(c.gigId));
+                return (partner?.name || '').toLowerCase().includes(q) ||
+                    (gig?.title || '').toLowerCase().includes(q) ||
+                    (c.lastMsg || '').toLowerCase().includes(q);
+            });
+        }
+
+        if (convosList.length > 0 && !convosMap[state.activeConvoId]) {
+            state.activeConvoId = convosList[0].convoId;
+        }
+
         const convosContainer = document.getElementById('conversations-list-container');
 
         if (convosList.length === 0) {
-            convosContainer.innerHTML = `<p class="text-muted text-center py-4" style="font-size:0.85rem">No active chat conversations yet</p>`;
+            convosContainer.innerHTML = `<p class="text-muted text-center py-4" style="font-size:0.85rem">No matching chat conversations</p>`;
         } else {
             convosContainer.innerHTML = convosList.map(c => {
-                const partner = state.users.find(u => u.id === c.partnerId) || { name: 'Campus Student', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80' };
-                const gig = state.gigs.find(g => g.id === c.gigId);
+                const partner = state.users.find(u => String(u.id) === String(c.partnerId)) || { name: 'Campus Student', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80' };
+                const gig = state.gigs.find(g => String(g.id) === String(c.gigId));
                 const isActive = c.convoId === state.activeConvoId;
+                const timeLabel = c.timestamp ? new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now';
                 return `
                     <div class="convo-item ${isActive ? 'active' : ''}" data-convo-id="${c.convoId}">
-                        <img src="${partner.avatar}" alt="${partner.name}" class="convo-avatar">
+                        <img src="${partner.avatar}" alt="${escapeHTML(partner.name)}" class="convo-avatar">
                         <div class="convo-info">
                             <div class="convo-name-row">
                                 <strong>${escapeHTML(partner.name)}</strong>
-                                <span class="convo-time">Just now</span>
+                                <span class="convo-time">${timeLabel}</span>
                             </div>
-                            ${gig ? `<span class="convo-gig-snippet">Gig: ${escapeHTML(gig.title.slice(0, 22))}...</span>` : ''}
+                            ${gig ? `<span class="convo-gig-snippet">Gig: ${escapeHTML(gig.title.slice(0, 26))}${gig.title.length > 26 ? '...' : ''}</span>` : ''}
                             <p class="convo-last-msg">${escapeHTML(c.lastMsg)}</p>
                         </div>
                     </div>
                 `;
             }).join('');
+
+            convosContainer.querySelectorAll('.convo-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const convoId = item.getAttribute('data-convo-id');
+                    if (convoId) {
+                        state.activeConvoId = convoId;
+                        state.messages.forEach(m => {
+                            if (m.convoId === convoId && String(m.receiverId) === String(state.currentUser.id)) {
+                                m.isRead = true;
+                            }
+                        });
+                        saveState();
+                        updateHeaderUI();
+                        updateSidebarBadges();
+                        renderMessages();
+                        // Mobile split view toggle
+                        if (window.innerWidth <= 1024) {
+                            document.querySelector('.chat-sidebar')?.classList.add('hidden-mobile');
+                            document.getElementById('chat-main-panel')?.classList.remove('hidden-mobile');
+                        }
+                    }
+                });
+            });
         }
 
         // Render Active Message Thread
@@ -1678,28 +1933,41 @@
     function renderActiveChatThread() {
         const activeMsgs = state.messages.filter(m => m.convoId === state.activeConvoId);
         const body = document.getElementById('chat-messages-body');
+        const viewGigBtn = document.getElementById('chat-view-gig-btn');
 
         if (activeMsgs.length === 0) {
+            if (viewGigBtn) viewGigBtn.removeAttribute('data-gig-id');
             body.innerHTML = `
                 <div class="chat-placeholder">
                     <i class="ri-chat-smile-2-line"></i>
-                    <p>No messages yet. Send a greeting to start chatting!</p>
+                    <p>No messages yet. Select a conversation or start one from a gig card!</p>
                 </div>
             `;
             return;
         }
 
         const firstMsg = activeMsgs[0];
-        const partnerId = firstMsg.senderId === state.currentUser.id ? firstMsg.receiverId : firstMsg.senderId;
-        const partner = state.users.find(u => u.id === partnerId) || { name: 'Student', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80' };
-        const gig = state.gigs.find(g => g.id === firstMsg.gigId);
+        const partnerId = String(firstMsg.senderId) === String(state.currentUser.id) ? firstMsg.receiverId : firstMsg.senderId;
+        const partner = state.users.find(u => String(u.id) === String(partnerId)) || { name: 'Student', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80' };
+        const gig = state.gigs.find(g => String(g.id) === String(firstMsg.gigId));
 
-        document.getElementById('chat-partner-name').textContent = partner.name;
-        document.getElementById('chat-partner-avatar').src = partner.avatar;
-        document.getElementById('chat-gig-title-tag').textContent = gig ? `Gig: ${gig.title}` : 'Campus Direct Chat';
+        const partnerNameEl = document.getElementById('chat-partner-name');
+        if (partnerNameEl) partnerNameEl.textContent = partner.name;
+        const partnerAvatarEl = document.getElementById('chat-partner-avatar');
+        if (partnerAvatarEl) partnerAvatarEl.src = partner.avatar;
+        const gigTitleTagEl = document.getElementById('chat-gig-title-tag');
+        if (gigTitleTagEl) gigTitleTagEl.textContent = gig ? `Gig: ${gig.title}` : 'Campus Direct Chat';
+        if (viewGigBtn) {
+            if (gig) {
+                viewGigBtn.setAttribute('data-gig-id', gig.id);
+                viewGigBtn.classList.remove('hidden');
+            } else {
+                viewGigBtn.classList.add('hidden');
+            }
+        }
 
         body.innerHTML = activeMsgs.map(m => {
-            const isSent = m.senderId === state.currentUser.id;
+            const isSent = String(m.senderId) === String(state.currentUser.id);
             return `
                 <div class="message-bubble-wrapper ${isSent ? 'sent' : 'received'}">
                     <div class="msg-bubble">${escapeHTML(m.text)}</div>
@@ -1782,7 +2050,7 @@
                 <td>${t.date}</td>
                 <td>${escapeHTML(t.desc)}</td>
                 <td><span class="badge ${t.amount > 0 ? 'badge-success' : 'badge-warning'}">${t.type}</span></td>
-                <td style="font-weight:700; color: ${t.amount > 0 ? 'var(--accent)' : 'var(--text-primary)'}">${t.amount > 0 ? '+' : ''}₹${Math.abs(t.amount)}</td>
+                <td style="font-weight:700; color: ${t.amount > 0 ? 'var(--color-success)' : 'var(--text-primary)'}">${t.amount > 0 ? '+' : ''}₹${Math.abs(t.amount)}</td>
                 <td><span class="badge badge-success">${t.status}</span></td>
             </tr>
         `).join('');
@@ -1790,9 +2058,9 @@
 
     function handleUPIPaymentSubmit(e) {
         e.preventDefault();
-        const actionType = document.getElementById('upi-action-type').value;
-        const amount = parseInt(document.getElementById('upi-amount-input').value, 10);
-        const upiId = document.getElementById('upi-vpa-input').value;
+        const actionType = document.getElementById('upi-action-type')?.value || 'deposit';
+        const amount = parseInt(document.getElementById('upi-amount-input')?.value || '0', 10);
+        const upiId = document.getElementById('upi-vpa-input')?.value || '';
 
         if (amount <= 0 || isNaN(amount)) {
             showToast('Please enter a valid payment amount.', 'warning');
@@ -1828,7 +2096,7 @@
         }
 
         saveState();
-        document.getElementById('upi-payment-modal').classList.add('hidden');
+        document.getElementById('upi-payment-modal')?.classList.add('hidden');
         renderApp();
     }
 
@@ -1874,16 +2142,26 @@
         if (!state.currentUser) return;
 
         const user = state.currentUser;
-        document.getElementById('profile-page-name').textContent = user.name;
-        document.getElementById('profile-page-dept').textContent = `${user.dept} • ${user.year}`;
-        document.getElementById('profile-page-campus').innerHTML = `<i class="ri-building-4-line"></i> ${user.campus || 'SASTRA Deemed University, Thanjavur'}`;
-        document.getElementById('profile-page-avatar').src = user.avatar;
-        document.getElementById('profile-page-rating').textContent = `${user.rating} ★`;
-        document.getElementById('profile-page-completed').textContent = user.completedGigsCount;
-        document.getElementById('profile-page-earned').textContent = `₹${user.totalEarned}`;
-        document.getElementById('profile-page-bio').textContent = user.bio;
-        document.getElementById('profile-page-email').textContent = user.email;
-        document.getElementById('profile-page-upi').textContent = user.upiId || 'Not connected';
+        const profNameEl = document.getElementById('profile-page-name');
+        if (profNameEl) profNameEl.textContent = user.name;
+        const profDeptEl = document.getElementById('profile-page-dept');
+        if (profDeptEl) profDeptEl.textContent = `${user.dept} • ${user.year}`;
+        const profCampusEl = document.getElementById('profile-page-campus');
+        if (profCampusEl) profCampusEl.innerHTML = `<i class="ri-building-4-line"></i> ${user.campus || 'SASTRA Deemed University, Thanjavur'}`;
+        const profAvatarEl = document.getElementById('profile-page-avatar');
+        if (profAvatarEl) profAvatarEl.src = user.avatar;
+        const profRatingEl = document.getElementById('profile-page-rating');
+        if (profRatingEl) profRatingEl.textContent = `${user.rating} ★`;
+        const profCompEl = document.getElementById('profile-page-completed');
+        if (profCompEl) profCompEl.textContent = user.completedGigsCount;
+        const profEarnedEl = document.getElementById('profile-page-earned');
+        if (profEarnedEl) profEarnedEl.textContent = `₹${user.totalEarned}`;
+        const profBioEl = document.getElementById('profile-page-bio');
+        if (profBioEl) profBioEl.textContent = user.bio;
+        const profEmailEl = document.getElementById('profile-page-email');
+        if (profEmailEl) profEmailEl.textContent = user.email;
+        const profUpiEl = document.getElementById('profile-page-upi');
+        if (profUpiEl) profUpiEl.textContent = user.upiId || 'Not connected';
 
         // Render Skills Tags
         const skillsContainer = document.getElementById('profile-skills-tags');
@@ -1892,6 +2170,18 @@
         }
 
         // Pre-fill Edit Profile form fields
+        const editName = document.getElementById('edit-name');
+        if (editName) editName.value = user.name || '';
+
+        const editDept = document.getElementById('edit-dept');
+        if (editDept) editDept.value = user.dept || '';
+
+        const editBio = document.getElementById('edit-bio');
+        if (editBio) editBio.value = user.bio || '';
+
+        const editUpi = document.getElementById('edit-upi');
+        if (editUpi) editUpi.value = user.upiId || '';
+
         const editSkills = document.getElementById('edit-skills');
         if (editSkills && user.skills) editSkills.value = user.skills.join(', ');
 
@@ -1907,35 +2197,76 @@
         const editMax = document.getElementById('edit-reward-max');
         if (editMax) editMax.value = user.preferredRewardMax || 1000;
 
-        // Render Reviews
-        const userReviews = state.reviews.filter(r => r.targetUserId === user.id);
-        const reviewsContainer = document.getElementById('profile-reviews-list');
-        document.getElementById('profile-reviews-count').textContent = userReviews.length;
+        // Sync Preferences Checkboxes
+        const prefs = user.preferences || { emailAlerts: true, chatSounds: true };
+        const prefEmail = document.getElementById('pref-email-alerts');
+        if (prefEmail) prefEmail.checked = prefs.emailAlerts !== false;
+        const prefSound = document.getElementById('pref-chat-sounds');
+        if (prefSound) prefSound.checked = prefs.chatSounds !== false;
 
-        reviewsContainer.innerHTML = userReviews.map(r => `
-            <div class="content-card p-3 mb-3">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <img src="${r.reviewerAvatar}" style="width:36px; height:36px; border-radius:50%; object-fit:cover">
-                        <div>
-                            <strong>${escapeHTML(r.reviewerName)}</strong>
-                            <div class="stars-gold" style="font-size:0.8rem">★ ${r.rating}.0</div>
-                        </div>
+        // Render Reviews & Dynamic Rating Breakdown
+        const userReviews = state.reviews.filter(r => String(r.targetUserId) === String(user.id));
+        const reviewsContainer = document.getElementById('profile-reviews-list');
+        const reviewsCountEl = document.getElementById('profile-reviews-count');
+        if (reviewsCountEl) reviewsCountEl.textContent = userReviews.length;
+
+        const bigScoreEl = document.getElementById('reviews-big-score');
+        if (bigScoreEl) {
+            const avg = userReviews.length > 0
+                ? (userReviews.reduce((s, r) => s + Number(r.rating || 5), 0) / userReviews.length).toFixed(1)
+                : (user.rating || 5.0);
+            bigScoreEl.textContent = avg;
+        }
+        const totalLabelEl = document.getElementById('reviews-total-label');
+        if (totalLabelEl) {
+            totalLabelEl.textContent = `Based on ${userReviews.length} student review${userReviews.length === 1 ? '' : 's'}`;
+        }
+        const breakdownEl = document.getElementById('reviews-breakdown-bars');
+        if (breakdownEl) {
+            const total = Math.max(1, userReviews.length);
+            breakdownEl.innerHTML = [5, 4, 3, 2, 1].map(star => {
+                const cnt = userReviews.filter(r => Math.round(Number(r.rating || 5)) === star).length;
+                const pct = userReviews.length > 0 ? Math.round((cnt / total) * 100) : 0;
+                return `
+                    <div class="bar-row"><span>${star} Star${star > 1 ? 's' : ''}</span>
+                        <div class="bar-bg">
+                            <div class="bar-fill" style="width: ${pct}%;"></div>
+                        </div> <span>${cnt}</span>
                     </div>
-                    <span class="text-muted" style="font-size:0.75rem">${r.date}</span>
-                </div>
-                <p style="font-size:0.88rem; color:var(--text-secondary)">${escapeHTML(r.text)}</p>
-            </div>
-        `).join('');
+                `;
+            }).join('');
+        }
+
+        if (reviewsContainer) {
+            if (userReviews.length === 0) {
+                reviewsContainer.innerHTML = `<div class="content-card text-center py-4 text-muted">No peer reviews received yet. Complete a campus gig to earn your first rating!</div>`;
+            } else {
+                reviewsContainer.innerHTML = userReviews.map(r => `
+                    <div class="content-card p-3 mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="${r.reviewerAvatar}" alt="${escapeHTML(r.reviewerName)}" style="width:36px; height:36px; border-radius:50%; object-fit:cover">
+                                <div>
+                                    <strong>${escapeHTML(r.reviewerName)}</strong>
+                                    <div class="stars-gold" style="font-size:0.8rem">★ ${r.rating}.0</div>
+                                </div>
+                            </div>
+                            <span class="text-muted" style="font-size:0.75rem">${r.date}</span>
+                        </div>
+                        <p style="font-size:0.88rem; color:var(--text-secondary)">${escapeHTML(r.text)}</p>
+                    </div>
+                `).join('');
+            }
+        }
     }
 
     async function handleEditProfileSubmit(e) {
         e.preventDefault();
         if (!state.currentUser) return;
 
-        const name = document.getElementById('edit-name').value.trim();
-        const dept = document.getElementById('edit-dept').value.trim();
-        const bio = document.getElementById('edit-bio').value.trim();
+        const name = document.getElementById('edit-name')?.value.trim() || state.currentUser.name;
+        const dept = document.getElementById('edit-dept')?.value.trim() || state.currentUser.dept;
+        const bio = document.getElementById('edit-bio')?.value.trim() || state.currentUser.bio;
         const rawSkills = document.getElementById('edit-skills')?.value || '';
         const skills = rawSkills.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -1965,7 +2296,8 @@
             state.currentUser.skills = skills;
         }
 
-        state.currentUser.upiId = document.getElementById('edit-upi').value.trim();
+        const upiVal = document.getElementById('edit-upi')?.value.trim();
+        if (upiVal !== undefined) state.currentUser.upiId = upiVal;
         const rawCats = document.getElementById('edit-categories')?.value || '';
         state.currentUser.preferredCategories = rawCats.split(',').map(c => c.trim()).filter(Boolean);
 
@@ -2166,7 +2498,7 @@
         }
     }
 
-    function handleLoginSubmit(e) {
+    async function handleLoginSubmit(e) {
         e.preventDefault();
         const regnoInput = document.getElementById('login-regno');
         const passInput = document.getElementById('login-password');
@@ -2189,6 +2521,47 @@
         const regNo = regValidation.regNo;
         const sastraEmail = formatSastraEmail(regNo);
         const pass = passInput ? passInput.value : '';
+
+        // Attempt backend authentication first if available
+        if (window.UserAPI && window.UserAPI.login) {
+            try {
+                const tokenRes = await window.UserAPI.login({ email: sastraEmail, password: pass });
+                if (tokenRes && tokenRes.access_token && tokenRes.user) {
+                    window.setAuthToken(tokenRes.access_token);
+                    let localUser = state.users.find(u => u.regNo === regNo || u.email === sastraEmail);
+                    if (!localUser) {
+                        localUser = {
+                            id: tokenRes.user.id,
+                            regNo: tokenRes.user.registration_number,
+                            name: tokenRes.user.name,
+                            email: tokenRes.user.email,
+                            dept: tokenRes.user.department || 'School of Computing, SASTRA',
+                            year: tokenRes.user.year || '3rd Year',
+                            campus: 'SASTRA Deemed University, Thanjavur',
+                            bio: tokenRes.user.bio || 'Verified SASTRA student.',
+                            skills: tokenRes.user.skills || ['Campus Errands'],
+                            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+                            walletBalance: 1200,
+                            pendingEscrow: 0,
+                            totalEarned: 0,
+                            rating: tokenRes.user.average_rating || 5.0,
+                            reviewCount: 0,
+                            completedGigsCount: tokenRes.user.completed_gigs_count || 0,
+                            upiId: `${regNo}@upi`,
+                            isVerified: tokenRes.user.is_verified
+                        };
+                        state.users.push(localUser);
+                    }
+                    state.currentUser = localUser;
+                    saveState();
+                    showToast(`Welcome back, ${localUser.name}!`, 'success');
+                    switchView('dashboard');
+                    return;
+                }
+            } catch (err) {
+                console.log('Backend login fallback to local demo accounts:', err.message);
+            }
+        }
 
         const found = state.users.find(u =>
             (u.regNo && u.regNo.toLowerCase() === regNo) ||
@@ -2446,12 +2819,12 @@
         // Theme Toggle
         document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
             document.body.classList.toggle('dark-theme');
+            document.body.classList.toggle('light-theme', !document.body.classList.contains('dark-theme'));
+            const isDark = document.body.classList.contains('dark-theme');
+            localStorage.setItem('unigigs_theme', isDark ? 'dark' : 'light');
             const icon = document.getElementById('theme-icon');
-            if (document.body.classList.contains('dark-theme')) {
-                icon.className = 'ri-sun-line';
-            } else {
-                icon.className = 'ri-moon-line';
-            }
+            if (icon) icon.className = isDark ? 'ri-sun-line' : 'ri-moon-line';
+            showToast(`Switched to ${isDark ? 'Midnight Navy Dark' : 'Warm Light'} theme`, 'info');
         });
 
         // Avatar Dropdown Toggle
@@ -2467,6 +2840,8 @@
         // Logout
         document.getElementById('logout-btn')?.addEventListener('click', () => {
             state.currentUser = null;
+            if (window.removeAuthToken) window.removeAuthToken();
+            stopNotificationPolling();
             saveState();
             showToast('You have signed out.', 'info');
             switchView('auth');
@@ -2474,18 +2849,18 @@
 
         // Auth Tabs
         document.getElementById('tab-login-btn')?.addEventListener('click', () => {
-            document.getElementById('tab-login-btn').classList.add('active');
-            document.getElementById('tab-signup-btn').classList.remove('active');
-            document.getElementById('login-form').classList.remove('hidden');
-            document.getElementById('signup-form').classList.add('hidden');
+            document.getElementById('tab-login-btn')?.classList.add('active');
+            document.getElementById('tab-signup-btn')?.classList.remove('active');
+            document.getElementById('login-form')?.classList.remove('hidden');
+            document.getElementById('signup-form')?.classList.add('hidden');
             document.getElementById('forgot-form')?.classList.add('hidden');
         });
 
         document.getElementById('tab-signup-btn')?.addEventListener('click', () => {
-            document.getElementById('tab-signup-btn').classList.add('active');
-            document.getElementById('tab-login-btn').classList.remove('active');
-            document.getElementById('signup-form').classList.remove('hidden');
-            document.getElementById('login-form').classList.add('hidden');
+            document.getElementById('tab-signup-btn')?.classList.add('active');
+            document.getElementById('tab-login-btn')?.classList.remove('active');
+            document.getElementById('signup-form')?.classList.remove('hidden');
+            document.getElementById('login-form')?.classList.add('hidden');
             document.getElementById('forgot-form')?.classList.add('hidden');
         });
 
@@ -2625,8 +3000,9 @@
         idDropzone?.addEventListener('click', () => idInput?.click());
         idInput?.addEventListener('change', e => {
             if (e.target.files && e.target.files[0]) {
-                document.getElementById('id-filename').textContent = e.target.files[0].name;
-                idDropzone.classList.add('hidden');
+                const fnEl = document.getElementById('id-filename');
+                if (fnEl) fnEl.textContent = e.target.files[0].name;
+                idDropzone?.classList.add('hidden');
                 idPreview?.classList.remove('hidden');
             }
         });
@@ -2667,7 +3043,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 dropzone.style.borderColor = 'var(--primary)';
-                dropzone.style.background = 'rgba(132, 204, 22, 0.05)';
+                dropzone.style.background = 'var(--primary-light)';
             }, false);
         });
 
@@ -2784,14 +3160,106 @@
         const resetFiltersHandler = () => {
             state.selectedCategory = 'all';
             state.searchQuery = '';
+            state.locationFilter = 'all';
+            state.statusFilter = 'available';
+            state.rewardRangeMax = 2000;
             const searchField = document.getElementById('market-search-field');
             if (searchField) searchField.value = '';
+            const globalSearch = document.getElementById('global-search-input');
+            if (globalSearch) globalSearch.value = '';
+            document.getElementById('global-search-clear')?.classList.add('hidden');
+            const rangeEl = document.getElementById('filter-reward-range');
+            if (rangeEl) rangeEl.value = 2000;
+            const maxLabel = document.getElementById('reward-max-label');
+            if (maxLabel) maxLabel.textContent = 'Up to ₹2000';
+            const locEl = document.getElementById('filter-location-select');
+            if (locEl) locEl.value = 'all';
+            const statusEl = document.getElementById('filter-status-select');
+            if (statusEl) statusEl.value = 'available';
             document.querySelectorAll('.cat-chip').forEach(c => {
                 if (c.getAttribute('data-category') === 'all') c.classList.add('active');
                 else c.classList.remove('active');
             });
             renderMarketplace();
         };
+
+        // Post Gig Requirements Tags & Live Escrow Preview
+        const reqInput = document.getElementById('gig-requirements-input');
+        reqInput?.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ',') {
+                e.preventDefault();
+                const val = reqInput.value.replace(/,/g, '').trim();
+                if (val && !state.postRequirements.includes(val) && state.postRequirements.length < 10) {
+                    state.postRequirements.push(val);
+                    reqInput.value = '';
+                    renderPostRequirementsTags();
+                }
+            } else if (e.key === 'Backspace' && !reqInput.value && state.postRequirements.length > 0) {
+                state.postRequirements.pop();
+                renderPostRequirementsTags();
+            }
+        });
+        document.getElementById('post-requirements-tags-holder')?.addEventListener('click', e => {
+            const btn = e.target.closest('.remove-req-tag');
+            if (btn) {
+                const idx = parseInt(btn.getAttribute('data-index'), 10);
+                if (!isNaN(idx)) {
+                    state.postRequirements.splice(idx, 1);
+                    renderPostRequirementsTags();
+                }
+            }
+        });
+        document.getElementById('gig-post-reward')?.addEventListener('input', e => {
+            const escrowEl = document.getElementById('post-gig-escrow-amount');
+            if (escrowEl) {
+                const v = parseInt(e.target.value || '0', 10);
+                escrowEl.textContent = `₹${isNaN(v) ? 0 : v}`;
+            }
+        });
+
+        // Chat Search, View Gig & Attachment handlers
+        document.getElementById('chat-search-input')?.addEventListener('input', e => {
+            state.chatSearchQuery = e.target.value;
+            renderMessages();
+        });
+        document.getElementById('chat-view-gig-btn')?.addEventListener('click', e => {
+            const gigId = e.currentTarget.getAttribute('data-gig-id');
+            if (gigId) openGigDetailsModal(gigId);
+        });
+
+        // Account Preferences Persistence
+        const savePrefHandler = () => {
+            if (!state.currentUser) return;
+            state.currentUser.preferences = {
+                emailAlerts: !!document.getElementById('pref-email-alerts')?.checked,
+                chatSounds: !!document.getElementById('pref-chat-sounds')?.checked
+            };
+            saveState();
+            showToast('Account notification preferences saved.', 'success');
+        };
+        document.getElementById('pref-email-alerts')?.addEventListener('change', savePrefHandler);
+        document.getElementById('pref-chat-sounds')?.addEventListener('change', savePrefHandler);
+
+        // UPI App Option Selector & Live Amount Button Label
+        document.querySelectorAll('.upi-app-option').forEach(opt => {
+            opt.addEventListener('click', () => {
+                document.querySelectorAll('.upi-app-option').forEach(o => o.classList.remove('active'));
+                opt.classList.add('active');
+                const radio = opt.querySelector('input[type="radio"]');
+                if (radio) radio.checked = true;
+            });
+        });
+        function updateUPISubmitLabel() {
+            const type = document.getElementById('upi-action-type')?.value || 'deposit';
+            const amt = parseInt(document.getElementById('upi-amount-input')?.value || '0', 10) || 0;
+            const btn = document.getElementById('upi-submit-btn');
+            if (btn) {
+                btn.innerHTML = type === 'deposit'
+                    ? `<span>Pay ₹${amt} via UPI Escrow</span><i class="ri-arrow-right-line"></i>`
+                    : `<span>Withdraw ₹${amt} to UPI</span><i class="ri-arrow-right-line"></i>`;
+            }
+        }
+        document.getElementById('upi-amount-input')?.addEventListener('input', updateUPISubmitLabel);
 
         document.getElementById('reset-marketplace-search-btn')?.addEventListener('click', resetFiltersHandler);
         document.getElementById('clear-all-filters-btn')?.addEventListener('click', resetFiltersHandler);
@@ -2872,30 +3340,44 @@
 
         // Mobile Chat Navigation & Attachment Buttons
         document.getElementById('back-to-convos-btn')?.addEventListener('click', () => {
-            const listPanel = document.querySelector('.chat-sidebar-panel') || document.getElementById('conversations-list-container')?.parentElement;
+            const listPanel = document.querySelector('.chat-sidebar');
             const mainPanel = document.getElementById('chat-main-panel');
             if (listPanel) listPanel.classList.remove('hidden-mobile');
             if (mainPanel) mainPanel.classList.add('hidden-mobile');
         });
 
         document.getElementById('chat-attach-btn')?.addEventListener('click', () => {
-            showToast('Select a document or image to share in conversation.', 'info');
+            const input = document.getElementById('chat-input-field');
+            if (input && state.currentUser) {
+                input.value = input.value ? `${input.value} 📍 [Campus Location Shared]` : '📍 Sharing live campus pickup spot: Near Main Canteen';
+                input.focus();
+            }
         });
 
         // UPI Modal Openers
         document.getElementById('open-upi-deposit-modal')?.addEventListener('click', () => {
             const modalTitle = document.getElementById('upi-modal-title');
+            const modalSub = document.getElementById('upi-modal-subtitle');
             const actionType = document.getElementById('upi-action-type');
+            const vpaInput = document.getElementById('upi-vpa-input');
             if (modalTitle) modalTitle.innerHTML = '<i class="ri-qr-code-line"></i> Add Escrow Funds';
+            if (modalSub) modalSub.textContent = 'Add funds to your Escrow balance using UPI';
             if (actionType) actionType.value = 'deposit';
+            if (vpaInput && state.currentUser?.upiId) vpaInput.value = state.currentUser.upiId;
+            updateUPISubmitLabel();
             document.getElementById('upi-payment-modal')?.classList.remove('hidden');
         });
 
         document.getElementById('open-upi-withdraw-modal')?.addEventListener('click', () => {
             const modalTitle = document.getElementById('upi-modal-title');
+            const modalSub = document.getElementById('upi-modal-subtitle');
             const actionType = document.getElementById('upi-action-type');
+            const vpaInput = document.getElementById('upi-vpa-input');
             if (modalTitle) modalTitle.innerHTML = '<i class="ri-bank-card-line"></i> Withdraw Earnings to UPI';
+            if (modalSub) modalSub.textContent = 'Transfer your available wallet earnings directly to your UPI ID';
             if (actionType) actionType.value = 'withdraw';
+            if (vpaInput && state.currentUser?.upiId) vpaInput.value = state.currentUser.upiId;
+            updateUPISubmitLabel();
             document.getElementById('upi-payment-modal')?.classList.remove('hidden');
         });
 
@@ -2939,12 +3421,14 @@
 
         // Filter Modal Controls
         document.getElementById('filter-reward-range')?.addEventListener('input', e => {
-            document.getElementById('reward-max-label').textContent = `Up to ₹${e.target.value}`;
+            const label = document.getElementById('reward-max-label');
+            if (label) label.textContent = `Up to ₹${e.target.value}`;
         });
         document.getElementById('filter-apply-btn')?.addEventListener('click', () => {
-            const val = parseInt(document.getElementById('filter-reward-range').value, 10);
-            const loc = document.getElementById('filter-location-select').value;
-            const status = document.getElementById('filter-status-select').value;
+            const rangeEl = document.getElementById('filter-reward-range');
+            const val = rangeEl ? parseInt(rangeEl.value, 10) : 2000;
+            const loc = document.getElementById('filter-location-select')?.value || 'all';
+            const status = document.getElementById('filter-status-select')?.value || 'available';
             state.rewardRangeMax = val;
             state.locationFilter = loc;
             state.statusFilter = status;
@@ -2957,10 +3441,14 @@
             showToast('Gig filters applied!', 'info');
         });
         document.getElementById('filter-reset-btn')?.addEventListener('click', () => {
-            document.getElementById('filter-reward-range').value = 2000;
-            document.getElementById('reward-max-label').textContent = 'Up to ₹2000';
-            document.getElementById('filter-location-select').value = 'all';
-            document.getElementById('filter-status-select').value = 'available';
+            const rangeEl = document.getElementById('filter-reward-range');
+            if (rangeEl) rangeEl.value = 2000;
+            const label = document.getElementById('reward-max-label');
+            if (label) label.textContent = 'Up to ₹2000';
+            const locEl = document.getElementById('filter-location-select');
+            if (locEl) locEl.value = 'all';
+            const statusEl = document.getElementById('filter-status-select');
+            if (statusEl) statusEl.value = 'available';
             state.rewardRangeMax = 2000;
             state.locationFilter = 'all';
             state.statusFilter = 'available';
@@ -2974,7 +3462,8 @@
             const star = e.target.closest('.star-item');
             if (star) {
                 const val = parseInt(star.getAttribute('data-rating'), 10);
-                document.getElementById('selected-star-val').value = val;
+                const starValEl = document.getElementById('selected-star-val');
+                if (starValEl) starValEl.value = val;
                 const stars = starPicker.querySelectorAll('.star-item');
                 stars.forEach((s, idx) => {
                     if (idx < val) s.classList.add('active');
@@ -2984,44 +3473,105 @@
         });
 
         // Submit Work Form
-        document.getElementById('submit-work-form')?.addEventListener('submit', e => {
+        document.getElementById('submit-work-form')?.addEventListener('submit', async e => {
             e.preventDefault();
-            const gigId = document.getElementById('submit-work-gig-id').value;
-            const notes = document.getElementById('submit-work-notes').value.trim();
-            const link = document.getElementById('submit-work-link').value.trim();
+            const gigId = document.getElementById('submit-work-gig-id')?.value || '';
+            const notes = document.getElementById('submit-work-notes')?.value.trim() || '';
+            const link = document.getElementById('submit-work-link')?.value.trim() || '';
 
-            const gig = state.gigs.find(g => g.id === gigId);
+            if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
+                try {
+                    await window.GigAPI.submitWork(gigId, { submission_note: notes, submission_link: link || null });
+                    showToast('Work submitted successfully to requester!', 'success');
+                    document.getElementById('submit-work-modal')?.classList.add('hidden');
+                    document.getElementById('gig-details-modal')?.classList.add('hidden');
+                    renderApp();
+                    return;
+                } catch (err) {
+                    console.log('Backend submit work fallback:', err.message);
+                }
+            }
+
+            const gig = state.gigs.find(g => String(g.id) === String(gigId));
             if (gig) {
                 gig.status = 'submitted';
                 gig.submissionDetails = { notes, link };
+                state.notifications.unshift({
+                    id: 'notif_' + Date.now(),
+                    userId: gig.postedBy,
+                    type: 'gig',
+                    title: 'Work Submitted for Review',
+                    message: `${state.currentUser ? state.currentUser.name : 'Worker'} submitted work proof for "${gig.title}".`,
+                    timestamp: 'Just now',
+                    isRead: false,
+                    link: 'my-gigs'
+                });
                 saveState();
                 showToast('Work submitted successfully to requester!', 'success');
-                document.getElementById('submit-work-modal').classList.add('hidden');
-                document.getElementById('gig-details-modal').classList.add('hidden');
+                document.getElementById('submit-work-form')?.reset();
+                document.getElementById('submit-work-modal')?.classList.add('hidden');
+                document.getElementById('gig-details-modal')?.classList.add('hidden');
                 renderApp();
             }
         });
 
         // Rate Worker Form
-        document.getElementById('rate-worker-form')?.addEventListener('submit', e => {
+        document.getElementById('rate-worker-form')?.addEventListener('submit', async e => {
             e.preventDefault();
-            const gigId = document.getElementById('rate-gig-id').value;
-            const rating = parseInt(document.getElementById('selected-star-val').value, 10);
-            const reviewText = document.getElementById('review-text-input').value.trim();
+            const gigId = document.getElementById('rate-gig-id')?.value || '';
+            const rating = parseInt(document.getElementById('selected-star-val')?.value || '5', 10);
+            const reviewText = document.getElementById('review-text-input')?.value.trim() || '';
 
-            const gig = state.gigs.find(g => g.id === gigId);
+            if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
+                try {
+                    await window.GigAPI.completeGig(gigId);
+                    if (window.ReviewAPI) {
+                        await window.ReviewAPI.createReview({ gig_id: Number(gigId), rating, comment: reviewText }).catch(() => {});
+                    }
+                    showToast('Gig completed and payout released!', 'success');
+                    document.getElementById('rate-worker-modal')?.classList.add('hidden');
+                    document.getElementById('gig-details-modal')?.classList.add('hidden');
+                    renderApp();
+                    return;
+                } catch (err) {
+                    console.log('Backend complete gig fallback:', err.message);
+                }
+            }
+
+            const gig = state.gigs.find(g => String(g.id) === String(gigId));
             if (gig && state.currentUser) {
                 gig.status = 'completed';
 
                 // Release payout to worker
-                const worker = state.users.find(u => u.id === gig.assignedWorker);
+                const worker = state.users.find(u => String(u.id) === String(gig.assignedWorker));
                 if (worker) {
                     worker.walletBalance += gig.reward;
                     worker.totalEarned += gig.reward;
                     worker.completedGigsCount += 1;
+                    worker.reviewCount = (worker.reviewCount || 0) + 1;
                 }
 
                 state.currentUser.pendingEscrow = Math.max(0, state.currentUser.pendingEscrow - gig.reward);
+
+                state.transactions.unshift({
+                    id: 'TXN-' + Math.floor(1000 + Math.random() * 9000),
+                    date: new Date().toLocaleString(),
+                    desc: `Escrow Payout Released for "${gig.title.slice(0, 28)}"`,
+                    type: 'Earnings',
+                    amount: gig.reward,
+                    status: 'Completed'
+                });
+
+                state.notifications.unshift({
+                    id: 'notif_' + Date.now(),
+                    userId: gig.assignedWorker,
+                    type: 'payment',
+                    title: `Escrow Payout Received ₹${gig.reward}`,
+                    message: `Payout of ₹${gig.reward} released to your wallet for completing "${gig.title}".`,
+                    timestamp: 'Just now',
+                    isRead: false,
+                    link: 'payments'
+                });
 
                 // Add Review
                 state.reviews.unshift({
@@ -3036,8 +3586,9 @@
 
                 saveState();
                 showToast(`Gig completed! ₹${gig.reward} payout released to worker.`, 'success');
-                document.getElementById('rate-worker-modal').classList.add('hidden');
-                document.getElementById('gig-details-modal').classList.add('hidden');
+                document.getElementById('rate-worker-form')?.reset();
+                document.getElementById('rate-worker-modal')?.classList.add('hidden');
+                document.getElementById('gig-details-modal')?.classList.add('hidden');
                 renderApp();
             }
         });
@@ -3051,10 +3602,10 @@
             return;
         }
 
-        const gigId = document.getElementById('apply-gig-id').value;
-        const message = document.getElementById('apply-message').value.trim();
-        const estimatedTime = document.getElementById('apply-time').value.trim();
-        const skillsNote = document.getElementById('apply-skills-note').value.trim();
+        const gigId = document.getElementById('apply-gig-id')?.value || '';
+        const message = document.getElementById('apply-message')?.value.trim() || '';
+        const estimatedTime = document.getElementById('apply-time')?.value.trim() || '';
+        const skillsNote = document.getElementById('apply-skills-note')?.value.trim() || '';
 
         if (!message || !estimatedTime) {
             showToast('Please provide a message and estimated completion time.', 'warning');
@@ -3068,7 +3619,7 @@
         const existing = state.applications.find(a => a.gigId === gigId && a.applicantId === state.currentUser.id && a.status === 'pending');
         if (existing) {
             showToast('You have already submitted an application for this gig.', 'info');
-            document.getElementById('apply-gig-modal').classList.add('hidden');
+            document.getElementById('apply-gig-modal')?.classList.add('hidden');
             openGigDetailsModal(gigId);
             return;
         }
@@ -3100,8 +3651,8 @@
 
         saveState();
         showToast('Application submitted to gig poster!', 'success');
-        document.getElementById('apply-gig-form').reset();
-        document.getElementById('apply-gig-modal').classList.add('hidden');
+        document.getElementById('apply-gig-form')?.reset();
+        document.getElementById('apply-gig-modal')?.classList.add('hidden');
         openGigDetailsModal(gigId);
     }
 
@@ -3140,9 +3691,11 @@
                 const gigId = e.target.closest('button').getAttribute('data-gig-id');
                 const gig = state.gigs.find(g => g.id === gigId);
                 if (gig) {
-                    document.getElementById('apply-gig-id').value = gigId;
-                    document.getElementById('apply-modal-gig-title').textContent = gig.title;
-                    document.getElementById('apply-gig-modal').classList.remove('hidden');
+                    const idEl = document.getElementById('apply-gig-id');
+                    if (idEl) idEl.value = gigId;
+                    const titleEl = document.getElementById('apply-modal-gig-title');
+                    if (titleEl) titleEl.textContent = gig.title;
+                    document.getElementById('apply-gig-modal')?.classList.remove('hidden');
                 }
             });
         });
@@ -3288,9 +3841,16 @@
                         renderMarketplace();
                         return;
                     } catch (err) {
-                        showToast(err.message || 'Failed to start work.', 'error');
-                        return;
+                        console.log('Backend startWork fallback:', err.message);
                     }
+                }
+                const gig = state.gigs.find(g => String(g.id) === String(gigId));
+                if (gig) {
+                    gig.status = 'in_progress';
+                    saveState();
+                    showToast('Work started! Good luck with your campus gig.', 'success');
+                    openGigDetailsModal(gigId);
+                    renderApp();
                 }
             });
         });
@@ -3299,18 +3859,16 @@
         document.querySelectorAll('.btn-trigger-confirm-complete').forEach(btn => {
             btn.addEventListener('click', async e => {
                 const gigId = e.target.closest('button').getAttribute('data-gig-id');
-                if (confirm('Confirm that the work has been completed satisfactorily?')) {
-                    if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
-                        try {
-                            await window.GigAPI.completeGig(gigId);
-                            showToast('Gig marked as COMPLETED successfully!', 'success');
-                            openGigDetailsModal(gigId);
-                            renderMarketplace();
-                            return;
-                        } catch (err) {
-                            showToast(err.message || 'Failed to confirm completion.', 'error');
-                            return;
-                        }
+                if (window.GigAPI && window.getAuthToken && window.getAuthToken()) {
+                    try {
+                        await window.GigAPI.completeGig(gigId);
+                        showToast('Gig marked as COMPLETED successfully!', 'success');
+                        openGigDetailsModal(gigId);
+                        renderMarketplace();
+                        return;
+                    } catch (err) {
+                        showToast(err.message || 'Failed to confirm completion.', 'error');
+                        return;
                     }
                 }
             });
@@ -3337,27 +3895,40 @@
 
         // Open Chat Button
         document.querySelectorAll('.btn-open-chat').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.getElementById('gig-details-modal').classList.add('hidden');
-                switchView('messages');
+            btn.addEventListener('click', e => {
+                const buttonEl = e.target.closest('button');
+                const partnerId = buttonEl?.getAttribute('data-user-id');
+                const gigId = buttonEl?.getAttribute('data-gig-id');
+                document.getElementById('gig-details-modal')?.classList.add('hidden');
+                if (partnerId) {
+                    openOrCreateConversation(partnerId, gigId);
+                } else {
+                    switchView('messages');
+                }
             });
         });
 
         // Trigger Submit Work
         document.querySelector('.btn-trigger-submit-work')?.addEventListener('click', e => {
             const gigId = e.target.closest('button').getAttribute('data-gig-id');
-            document.getElementById('submit-work-gig-id').value = gigId;
-            document.getElementById('submit-work-modal').classList.remove('hidden');
+            const submitIdEl = document.getElementById('submit-work-gig-id');
+            if (submitIdEl) submitIdEl.value = gigId;
+            document.getElementById('submit-work-modal')?.classList.remove('hidden');
         });
 
         // Trigger Rate Worker
         document.querySelector('.btn-trigger-rate-worker')?.addEventListener('click', e => {
             const gigId = e.target.closest('button').getAttribute('data-gig-id');
-            const gig = state.gigs.find(g => g.id === gigId);
+            const gig = state.gigs.find(g => String(g.id) === String(gigId));
             if (gig) {
-                document.getElementById('rate-gig-id').value = gigId;
-                document.getElementById('release-amount-text').textContent = `₹${gig.reward}`;
-                document.getElementById('rate-worker-modal').classList.remove('hidden');
+                const worker = state.users.find(u => String(u.id) === String(gig.assignedWorker));
+                const rateIdEl = document.getElementById('rate-gig-id');
+                if (rateIdEl) rateIdEl.value = gigId;
+                const workerNameEl = document.getElementById('rating-worker-name');
+                if (workerNameEl) workerNameEl.textContent = worker ? worker.name : 'Student Worker';
+                const releaseTextEl = document.getElementById('release-amount-text');
+                if (releaseTextEl) releaseTextEl.textContent = `₹${gig.reward}`;
+                document.getElementById('rate-worker-modal')?.classList.remove('hidden');
             }
         });
     }
@@ -3372,13 +3943,15 @@
     }
 
     function getStatusBadge(status) {
-        switch (status) {
+        const norm = normalizeGigStatus(status);
+        switch (norm) {
             case 'available': return '<span class="badge badge-success">Available</span>';
-            case 'in_progress':
-            case 'accepted': return '<span class="badge badge-warning">In Progress</span>';
+            case 'accepted': return '<span class="badge badge-warning">Accepted</span>';
+            case 'in_progress': return '<span class="badge badge-warning">In Progress</span>';
             case 'submitted': return '<span class="badge badge-primary">Submitted</span>';
             case 'completed': return '<span class="badge badge-success">Completed</span>';
-            default: return `<span class="badge badge-primary">${status}</span>`;
+            case 'cancelled': return '<span class="badge badge-danger">Cancelled</span>';
+            default: return `<span class="badge badge-primary">${escapeHTML(status)}</span>`;
         }
     }
 
@@ -3448,6 +4021,15 @@
 
     // 18. INIT
     document.addEventListener('DOMContentLoaded', async () => {
+        // Restore persisted theme preference
+        const savedTheme = localStorage.getItem('unigigs_theme');
+        if (savedTheme === 'dark') {
+            document.body.classList.add('dark-theme');
+            document.body.classList.remove('light-theme');
+            const icon = document.getElementById('theme-icon');
+            if (icon) icon.className = 'ri-sun-line';
+        }
+
         loadState();
         bindGlobalEvents();
 

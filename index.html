@@ -15,23 +15,7 @@
         rel="stylesheet">
     <!-- RemixIcon for rich icon set -->
     <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            colors: {
-              charcoal: '#2C2C2C',
-              rose: '#853953',
-              plum: '#612D53',
-              offwhite: '#F3F4F4',
-            }
-          }
-        }
-      }
-    </script>
-    <link rel="stylesheet" href="style.css?v=1.0.8">
+    <link rel="stylesheet" href="style.css?v=1.1.0">
 </head>
 
 <body class="light-theme">
@@ -492,7 +476,15 @@
                                         <h3><i class="ri-flashlight-fill highlight-icon text-accent"></i> Best matches for you</h3>
                                         <p class="card-subtitle-sm">Gigs picked based on your skills, interests and location</p>
                                     </div>
-                                    <a href="#marketplace" class="card-link nav-link" data-target="marketplace">View all →</a>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <select id="dash-match-sort" class="dash-sort-select" aria-label="Sort matched gigs">
+                                            <option value="best-match" selected>Best Match</option>
+                                            <option value="highest-pay">Highest Pay</option>
+                                            <option value="nearest">Nearest Campus</option>
+                                            <option value="newest">Newest</option>
+                                        </select>
+                                        <a href="#marketplace" class="card-link nav-link" data-target="marketplace">View all →</a>
+                                    </div>
                                 </div>
                                 <div class="best-matches-scroll-container" id="dash-best-matches-container">
                                     <!-- Dynamic Smart Matched Cards render here -->
@@ -529,18 +521,18 @@
                             <!-- PROFILE SUMMARY CARD -->
                             <div class="content-card nav-link" data-target="profile" style="cursor:pointer">
                                 <div class="d-flex align-items-center gap-3 mb-3">
-                                    <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80" alt="Avatar" style="width:50px; height:50px; border-radius:50%; object-fit:cover; border:2px solid var(--primary)">
+                                    <img id="dash-profile-avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80" alt="Avatar" style="width:50px; height:50px; border-radius:50%; object-fit:cover; border:2px solid var(--primary)">
                                     <div>
                                         <strong style="font-size:1.05rem" id="dash-profile-name">Nithyashri R <i class="ri-checkbox-circle-fill text-success"></i></strong>
-                                        <p class="text-muted mb-0" style="font-size:0.8rem" id="dash-profile-dept">CSE • Year 2</p>
+                                        <p class="text-muted mb-0" style="font-size:0.8rem" id="dash-profile-dept">School of Computing • 3rd Year</p>
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center justify-content-between text-muted mb-1" style="font-size:0.78rem">
-                                    <span>Trust Score <strong>94/100</strong></span>
-                                    <span>⭐ <strong>4.9</strong> (28 reviews)</span>
+                                    <span>Trust Score <strong id="dash-profile-trust">94/100</strong></span>
+                                    <span id="dash-profile-rating">⭐ <strong>4.9</strong> (18 reviews)</span>
                                 </div>
                                 <div class="milestone-progress-bar">
-                                    <div class="milestone-progress-fill" style="width: 94%"></div>
+                                    <div class="milestone-progress-fill" id="dash-profile-trust-bar" style="width: 94%"></div>
                                 </div>
                             </div>
 
@@ -595,33 +587,33 @@
                             <div class="content-card">
                                 <h3 style="font-size:1rem; margin-bottom:14px">Your activity</h3>
                                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
-                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="padding:10px 12px; cursor:pointer">
-                                        <strong style="font-size:1.1rem" id="side-active-count">2</strong>
+                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="cursor:pointer">
+                                        <strong id="side-active-count">2</strong>
                                         <span>Active Gigs</span>
                                     </div>
-                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="padding:10px 12px; cursor:pointer">
-                                        <strong style="font-size:1.1rem">5</strong>
+                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="cursor:pointer">
+                                        <strong id="side-apps-count">1</strong>
                                         <span>Applications</span>
                                     </div>
-                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="padding:10px 12px; cursor:pointer">
-                                        <strong style="font-size:1.1rem" id="side-completed-count">14</strong>
+                                    <div class="hero-stat-pill nav-link" data-target="my-gigs" style="cursor:pointer">
+                                        <strong id="side-completed-count">14</strong>
                                         <span>Completed</span>
                                     </div>
-                                    <div class="hero-stat-pill nav-link" data-target="payments" style="padding:10px 12px; cursor:pointer">
-                                        <strong style="font-size:1.1rem" id="side-total-earned">₹4,250</strong>
+                                    <div class="hero-stat-pill nav-link" data-target="payments" style="cursor:pointer">
+                                        <strong id="side-total-earned">₹4,250</strong>
                                         <span>Total Earned</span>
                                     </div>
                                 </div>
 
                                 <div class="milestone-box">
                                     <div class="milestone-title">Next milestone</div>
-                                    <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:6px">Complete 6 more gigs to reach ⭐ Super Contributor</p>
+                                    <p id="side-milestone-text" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:6px">Complete 6 more gigs to reach ⭐ Super Contributor</p>
                                     <div class="milestone-progress-bar">
-                                        <div class="milestone-progress-fill" style="width: 70%"></div>
+                                        <div class="milestone-progress-fill" id="side-milestone-fill" style="width: 70%"></div>
                                     </div>
                                     <div class="milestone-footer">
                                         <span>⭐ Super Contributor</span>
-                                        <strong>14 / 20</strong>
+                                        <strong id="side-milestone-progress">14 / 20</strong>
                                     </div>
                                 </div>
                             </div>
@@ -705,6 +697,9 @@
                             <button class="cat-chip" data-category="Technical Help">
                                 <i class="ri-tools-line"></i> Technical Help
                             </button>
+                            <button class="cat-chip" data-category="Other">
+                                <i class="ri-sparkling-line"></i> Other
+                            </button>
                         </div>
 
                         <!-- RECENT SEARCH CHIPS & ACTIVE FILTERS -->
@@ -765,9 +760,12 @@
                                                 <option value="Food">🍲 Food Pickup & Canteen</option>
                                                 <option value="Printing">🖨️ Printing & Binding</option>
                                                 <option value="Academic Help">📚 Academic & Lab Help</option>
+                                                <option value="Graphic Design">🎨 Graphic Design</option>
+                                                <option value="Programming">💻 Programming</option>
+                                                <option value="Writing">✍️ Writing & Notes</option>
                                                 <option value="Errands">🏃 Errands & Queue Holding</option>
                                                 <option value="Events">📸 Events & Photography</option>
-                                                <option value="Technical Help">💻 Technical & Coding Help</option>
+                                                <option value="Technical Help">🛠️ Technical & Hardware Help</option>
                                                 <option value="Other">✨ Other Campus Task</option>
                                             </select>
                                         </div>
@@ -1191,18 +1189,18 @@
                                 <div class="overall-rating-box">
                                     <h1 id="reviews-big-score">4.9</h1>
                                     <div class="stars-gold">★★★★★</div>
-                                    <p>Based on 18 student reviews</p>
+                                    <p id="reviews-total-label">Based on 2 student reviews</p>
                                 </div>
-                                <div class="reviews-breakdown">
+                                <div class="reviews-breakdown" id="reviews-breakdown-bars">
                                     <div class="bar-row"><span>5 Stars</span>
                                         <div class="bar-bg">
-                                            <div class="bar-fill" style="width: 90%;"></div>
-                                        </div> <span>16</span>
+                                            <div class="bar-fill" style="width: 100%;"></div>
+                                        </div> <span>2</span>
                                     </div>
                                     <div class="bar-row"><span>4 Stars</span>
                                         <div class="bar-bg">
-                                            <div class="bar-fill" style="width: 10%;"></div>
-                                        </div> <span>2</span>
+                                            <div class="bar-fill" style="width: 0%;"></div>
+                                        </div> <span>0</span>
                                     </div>
                                     <div class="bar-row"><span>3 Stars</span>
                                         <div class="bar-bg">
@@ -1296,7 +1294,7 @@
                                         <strong>Email Alerts for New Gigs</strong>
                                         <p>Get notified when a new gig in your department is posted.</p>
                                     </div>
-                                    <input type="checkbox" checked>
+                                    <input type="checkbox" id="pref-email-alerts" checked>
                                 </div>
                                 <hr>
                                 <div class="preference-toggle-item">
@@ -1304,7 +1302,7 @@
                                         <strong>In-App Chat Sounds</strong>
                                         <p>Play sound notifications for incoming messages.</p>
                                     </div>
-                                    <input type="checkbox" checked>
+                                    <input type="checkbox" id="pref-chat-sounds" checked>
                                 </div>
                             </div>
                         </div>
@@ -1490,11 +1488,13 @@
                     <label for="filter-location-select">Campus Location / Block</label>
                     <select id="filter-location-select">
                         <option value="all">All Campus Locations</option>
-                        <option value="Hostels">Hostels & Dorms</option>
+                        <option value="Hostel">Hostels & Dorms</option>
                         <option value="Library">Central Library</option>
                         <option value="Canteen">Main Canteen & Mess</option>
                         <option value="Science Block">Science & Academic Block</option>
                         <option value="Tech Park">Tech Park & Labs</option>
+                        <option value="Sports Complex">Sports Complex & Auditorium</option>
+                        <option value="Main Gate">Main Gate / Off-Campus</option>
                     </select>
                 </div>
 
@@ -1608,15 +1608,15 @@
         </div>
     </div>
 
-    <!-- FLOATING LIME POST GIG CTA BUTTON -->
+    <!-- FLOATING POST GIG CTA BUTTON -->
     <button class="floating-post-btn nav-link" data-target="post-gig" id="floating-post-gig-btn">
         <i class="ri-add-line" style="font-size:1.2rem; font-weight:800"></i> Post a Gig
     </button>
 
     <!-- API CLIENT UTILITY -->
-    <script src="api.js?v=1.0.8"></script>
+    <script src="api.js?v=1.1.0"></script>
     <!-- MAIN SCRIPT -->
-    <script src="java.js?v=1.0.8"></script>
+    <script src="java.js?v=1.1.0"></script>
 </body>
 
 </html>

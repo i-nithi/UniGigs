@@ -3,7 +3,9 @@
  * Handles HTTP requests, JWT token storage, Authorization headers, and error handling.
  */
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL = (typeof window !== 'undefined' && window.location && window.location.port === '8000')
+    ? ''
+    : 'http://localhost:8000';
 const TOKEN_KEY = 'access_token';
 
 // Token Management Helpers
@@ -180,6 +182,20 @@ const NotificationAPI = {
     markAsRead: (notificationId) => apiFetch(`/notifications/${notificationId}/read`, { method: 'POST' })
 };
 
+// Applications API Service Wrapper
+const ApplicationAPI = {
+    apply: (gigId, payload) => apiFetch(`/gigs/${gigId}/applications`, { method: 'POST', body: JSON.stringify(payload) }),
+    listForGig: (gigId) => apiFetch(`/gigs/${gigId}/applications`),
+    withdraw: (applicationId) => apiFetch(`/applications/${applicationId}`, { method: 'DELETE' }),
+    selectWorker: (applicationId) => apiFetch(`/applications/${applicationId}/select`, { method: 'POST' })
+};
+
+// Reviews API Service Wrapper
+const ReviewAPI = {
+    createReview: (payload) => apiFetch('/reviews', { method: 'POST', body: JSON.stringify(payload) }),
+    getUserReviews: (userId) => apiFetch(`/reviews/user/${userId}`)
+};
+
 // Export to window scope
 window.API_BASE_URL = API_BASE_URL;
 window.getAuthToken = getAuthToken;
@@ -191,3 +207,5 @@ window.GigAPI = GigAPI;
 window.UploadAPI = UploadAPI;
 window.PaymentAPI = PaymentAPI;
 window.NotificationAPI = NotificationAPI;
+window.ApplicationAPI = ApplicationAPI;
+window.ReviewAPI = ReviewAPI;

@@ -18,14 +18,14 @@ def send_otp_email(to_email: str, otp_code: str, expiry_minutes: int = 5) -> boo
     <head>
         <meta charset="utf-8">
         <style>
-            body {{ font-family: 'Plus Jakarta Sans', Arial, sans-serif; background-color: #090d16; color: #ffffff; margin: 0; padding: 20px; }}
-            .container {{ max-width: 500px; margin: 0 auto; background-color: #0c101c; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 32px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }}
-            .logo {{ font-size: 24px; font-weight: 800; color: #ffffff; text-align: center; margin-bottom: 24px; }}
-            .highlight {{ color: #84cc16; }}
-            .card {{ background-color: #121826; border-radius: 12px; padding: 24px; text-align: center; margin: 20px 0; border: 1px solid rgba(132, 204, 22, 0.2); }}
-            .otp-code {{ font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #84cc16; margin: 16px 0; font-family: monospace; }}
-            .meta {{ font-size: 13px; color: #94a3b8; line-height: 1.6; text-align: center; margin-top: 16px; }}
-            .footer {{ margin-top: 32px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 12px; color: #64748b; text-align: center; }}
+            body {{ font-family: 'Plus Jakarta Sans', Arial, sans-serif; background-color: #10243c; color: #faf7f5; margin: 0; padding: 20px; }}
+            .container {{ max-width: 500px; margin: 0 auto; background-color: #152d4a; border: 1px solid rgba(233,183,138,0.22); border-radius: 16px; padding: 32px; box-shadow: 0 10px 30px rgba(10,22,38,0.5); }}
+            .logo {{ font-size: 24px; font-weight: 800; color: #faf7f5; text-align: center; margin-bottom: 24px; }}
+            .highlight {{ color: #e9b78a; }}
+            .card {{ background-color: #10243c; border-radius: 12px; padding: 24px; text-align: center; margin: 20px 0; border: 1px solid rgba(226, 107, 109, 0.35); }}
+            .otp-code {{ font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #f47a7b; margin: 16px 0; font-family: monospace; }}
+            .meta {{ font-size: 13px; color: #dfd4d9; line-height: 1.6; text-align: center; margin-top: 16px; }}
+            .footer {{ margin-top: 32px; padding-top: 16px; border-top: 1px solid rgba(233,183,138,0.16); font-size: 12px; color: #b59fa9; text-align: center; }}
         </style>
     </head>
     <body>
